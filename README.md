@@ -15,18 +15,142 @@
   </p>
 </div>
 
+> [!CAUTION]
+> **`cargo component` is no longer maintained.**
+>
+> The maintainers no longer have the resources to support this project, and the
+> repository will be archived. No further releases, bug fixes, or security
+> fixes are planned, and new issues and pull requests will not be reviewed.
+>
+> Rust now builds WebAssembly components natively with
+> `cargo build --target wasm32-wasip2`. New projects should start from the
+> [Rust guide in the Component Model book][book-rust], and existing projects
+> should follow [Migrating away from `cargo component`](#migrating-away-from-cargo-component)
+> below.
+>
+> This status is tracked as [RUSTSEC-2025-0174][rustsec] (informational,
+> unmaintained) and in [#410][issue-410]; see the
+> [maintainer discussion][zulip] for background.
+
+[book-rust]: https://component-model.bytecodealliance.org/language-support/building-a-simple-component/rust.html
+[rustsec]: https://rustsec.org/advisories/RUSTSEC-2025-0174.html
+[issue-410]: https://github.com/bytecodealliance/cargo-component/issues/410
+[zulip]: https://bytecodealliance.github.io/zulip-archive/stream/407292-cargo-component/topic/On.20archiving.20cargo-component.html
+
+## Migrating away from `cargo component`
+
+Everything `cargo component` did is now covered by the upstream Rust toolchain
+and other Bytecode Alliance tools. The
+[Component Model book][book-rust] walks through each step in full; the short
+version is:
+
+1. **Add the component target.**
+
+   ```sh
+   rustup target add wasm32-wasip2
+   ```
+
+2. **Build with plain `cargo`.** Replace `cargo component build` with:
+
+   ```sh
+   cargo build --target wasm32-wasip2 --release
+   ```
+
+   The output is already a component, at
+   `target/wasm32-wasip2/release/<name>.wasm`. No WASI adapter is needed, so
+   remove any `adapter = ...` setting.
+
+   Library (reactor) components still need a `cdylib` crate type in
+   `Cargo.toml`:
+
+   ```toml
+   [lib]
+   crate-type = ["cdylib"]
+   ```
+
+3. **Generate bindings with `wit-bindgen`.** Remove the generated
+   `src/bindings.rs` and the `mod bindings;` declaration, then add
+   [`wit-bindgen`](https://github.com/bytecodealliance/wit-bindgen):
+
+   ```sh
+   cargo add wit-bindgen
+   ```
+
+   and generate the bindings from your `wit/` directory with the macro:
+
+   ```rust
+   wit_bindgen::generate!({ world: "example" });
+
+   struct Component;
+
+   impl Guest for Component {
+       fn hello_world() -> String {
+           "Hello, World!".to_string()
+       }
+   }
+
+   export!(Component);
+   ```
+
+   If you would rather keep a checked-in bindings file, generate it with the
+   `wit-bindgen` CLI instead (`wit-bindgen rust wit/ --out-dir src/`).
+
+   If your component only uses WASI interfaces and exports nothing custom,
+   you may not need `wit-bindgen` at all: use the [`wasi`](https://docs.rs/wasi)
+   crate.
+
+4. **Fetch WIT dependencies with `wkg`.** Replace the
+   `[package.metadata.component]` dependency tables and `cargo component add`
+   / `cargo component update` with
+   [`wkg`](https://github.com/bytecodealliance/wasm-pkg-tools), which resolves
+   the packages your `wit/` files reference into `wit/deps`:
+
+   ```sh
+   cargo install wkg
+   wkg wit fetch
+   ```
+
+   Local or custom package sources go in a `wkg.toml`; see
+   [Importing and reusing components][book-import] in the book. Once
+   migrated, delete the `[package.metadata.component]` table and the
+   `Cargo-component.lock` file that `cargo component` created.
+
+5. **Publish with `wkg`.** Replace `cargo component publish` with
+   `wkg publish`, which pushes components and WIT packages to OCI registries.
+
+6. **Compose components with `wac`.** If you relied on component
+   dependencies being linked together, use
+   [`wac`](https://github.com/bytecodealliance/wac) (`wac plug` or
+   `wac compose`) to compose the built components.
+
+7. **Reset your editor configuration.** Remove the
+   `rust-analyzer.check.overrideCommand` setting that `cargo component new`
+   wrote to `.vscode/settings.json`. Plain `cargo check` works with
+   `wit_bindgen::generate!`.
+
+8. **Uninstall `cargo component`** and drop it from CI:
+
+   ```sh
+   cargo uninstall cargo-component
+   ```
+
+For targets other than `wasm32-wasip2` (for example a core module built for
+`wasm32-unknown-unknown` or `wasm32-wasip1`), use
+[`wasm-tools component new`](https://github.com/bytecodealliance/wasm-tools)
+to turn the core module into a component, passing `--adapt` with a WASI
+adapter when the module imports WASIp1.
+
+[book-import]: https://component-model.bytecodealliance.org/language-support/importing-and-reusing-components/rust.html
+
+---
+
+_The rest of this README is the original documentation, kept for existing
+users of the final release (0.21.1)._
+
 ## Overview
 
 `cargo component` is a `cargo` subcommand for creating [WebAssembly components](https://github.com/WebAssembly/component-model)
 using Rust as the component's implementation language.
-
-### Notice
-
-`cargo component` is considered to be experimental and is _not_ currently
-stable in terms of the code it supports building.
-
-Until the component model stabilizes, upgrading to a newer `cargo component`
-may cause build errors for existing component projects.
 
 ## Requirements
 
@@ -37,6 +161,11 @@ may cause build errors for existing component projects.
 working `cc` command (or equivalent) for your environment.
 
 ## Installation
+
+> [!NOTE]
+> These instructions install the final, unmaintained release. New projects
+> should not install `cargo component`; see
+> [Migrating away from `cargo component`](#migrating-away-from-cargo-component).
 
 To install the `cargo component` subcommand from source, run the following
 command:
@@ -178,28 +307,22 @@ Next, edit `Cargo.toml` to point at the adapter:
 adapter = "wasi_snapshot_preview1.wasm"
 ```
 
-The Rust compiler now has an [upstream Rust wasm32-wasip2] target that produces
-components. In the future, we hope to update `cargo component` to use it directly.
+The Rust compiler now has an [upstream Rust wasm32-wasip2 target] that produces
+components directly; use it instead of `cargo component`.
 
 [upstream Rust wasm32-wasip2 target]: https://blog.rust-lang.org/2024/11/26/wasip2-tier-2.html
 
 ## Relationship with wasm32-wasip2
 
-As of Rust 1.82, there is now an [upstream Rust wasm32-wasip2 target], which
-produces components using plain `cargo`, and doesn't use `cargo-component`.
-Programs using this target can access WASI by using [the `wasi` crate].
-
-This may be easier to use than `cargo component` in some situations, however
-it doesn't yet support all things that cargo-component does, so at this time,
-it's not a complete replacement.
-
-So for now, if you only need WASI interfaces, then the wasm32-wasip2 target
-and the `wasi` crate should work. If you have non-WASI WIT interfaces, whether
-third-party WIT interfaces or your own custom WIT interfaces, then use
-`cargo component`.
+As of Rust 1.82, there is an [upstream Rust wasm32-wasip2 target], which
+produces components using plain `cargo` without `cargo-component`. Together
+with [`wit-bindgen`](https://github.com/bytecodealliance/wit-bindgen) for
+custom WIT interfaces, [the `wasi` crate] for WASI interfaces, and
+[`wkg`](https://github.com/bytecodealliance/wasm-pkg-tools) for WIT
+dependencies, it replaces `cargo component` for both WASI-only and custom WIT
+interfaces. See [Migrating away from `cargo component`](#migrating-away-from-cargo-component).
 
 [the `wasi` crate]: https://docs.rs/wasi
-[upstream Rust wasm32-wasip2 target]: https://blog.rust-lang.org/2024/11/26/wasip2-tier-2.html
 
 ## Getting Started
 
@@ -310,48 +433,27 @@ for other IDEs.
 
 ## Contributing to `cargo component`
 
-`cargo component` is a [Bytecode Alliance](https://bytecodealliance.org/)
-project, and follows the Bytecode Alliance's [Code of Conduct](CODE_OF_CONDUCT.md)
+`cargo component` is no longer maintained, so new issues and pull requests
+will not be reviewed. Bug reports and feature requests for building components
+in Rust belong in the projects that replace it:
+
+* [`wit-bindgen`](https://github.com/bytecodealliance/wit-bindgen) for Rust bindings
+* [`wasm-pkg-tools`](https://github.com/bytecodealliance/wasm-pkg-tools) (`wkg`) for WIT package fetching and publishing
+* [`wac`](https://github.com/bytecodealliance/wac) for component composition
+* [`component-docs`](https://github.com/bytecodealliance/component-docs) for the Component Model book
+* [`rust-lang/rust`](https://github.com/rust-lang/rust) for the `wasm32-wasip2` target
+
+You are welcome to fork this repository under the terms of its
+[license](LICENSE). Forks are not affiliated with the Bytecode Alliance, so
+please publish them under a different crate name.
+
+`cargo component` was a [Bytecode Alliance](https://bytecodealliance.org/)
+project and followed the Bytecode Alliance's [Code of Conduct](CODE_OF_CONDUCT.md)
 and [Organizational Code of Conduct](ORG_CODE_OF_CONDUCT.md).
-
-### Getting the Code
-
-You'll clone the code via `git`:
-
-```
-git clone https://github.com/bytecodealliance/cargo-component
-```
-
-### Testing Changes
-
-We'd like tests ideally to be written for all changes. Test can be run via:
-
-```
-cargo test
-```
-
-You'll be adding tests primarily to the `tests/` directory.
-
-### Submitting Changes
-
-Changes to `cargo component` are managed through pull requests (PRs). Everyone
-is welcome to submit a pull request! We'll try to get to reviewing it or
-responding to it in at most a few days.
-
-### Code Formatting
-
-Code is required to be formatted with the current Rust stable's `cargo fmt`
-command. This is checked on CI.
-
-### Continuous Integration
-
-The CI for the `cargo component` repository is relatively significant. It tests
-changes on Windows, macOS, and Linux.
 
 ### Publishing
 
-Publication of this crate is entirely automated via CI. A publish happens
-whenever a tag is pushed to the repository, so to publish a new version you'll
-want to make a PR that bumps the version numbers (see the `ci/publish.rs`
-script), merge the PR, then tag the PR and push the tag. That should trigger
-all that's necessary to publish all the crates and binaries to crates.io.
+Publication is automated via CI: pushing a tag publishes the crates and
+binaries to crates.io. To publish a release, open a PR that bumps the version
+numbers (see the `ci/publish.rs` script), merge it, then tag the merge commit
+and push the tag.
