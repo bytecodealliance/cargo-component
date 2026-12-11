@@ -1,6 +1,6 @@
 [package]
 name = "cargo-component"
-description = "Unmaintained: use `cargo build --target wasm32-wasip2` with wit-bindgen instead. A cargo extension for authoring WebAssembly components"
+description = "Unmaintained: use `cargo build --target wasm32-wasip2` (or wasm32-wasip3) with wit-bindgen instead. A cargo extension for authoring WebAssembly components"
 version = { workspace = true }
 edition = { workspace = true }
 authors = { workspace = true }

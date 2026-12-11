@@ -23,7 +23,8 @@
 > fixes are planned, and new issues and pull requests will not be reviewed.
 >
 > Rust now builds WebAssembly components natively with
-> `cargo build --target wasm32-wasip2`. New projects should start from the
+> `cargo build --target wasm32-wasip2` (WASI 0.2) or
+> `cargo build --target wasm32-wasip3` (WASI 0.3). New projects should start from the
 > [Rust guide in the Component Model book][book-rust], and existing projects
 > should follow [Migrating away from `cargo component`](#migrating-away-from-cargo-component)
 > below.
@@ -44,20 +45,29 @@ and other Bytecode Alliance tools. The
 [Component Model book][book-rust] walks through each step in full; the short
 version is:
 
-1. **Add the component target.**
+1. **Pick a WASI version and add its target.** Rust has a component target
+   for each WASI release:
+
+   | Target | WASI | Use it when |
+   |---|---|---|
+   | `wasm32-wasip2` | 0.2 | You need the widest runtime support. `cargo component` produced WASI 0.2 components, so this is the drop-in replacement. Stable since Rust 1.82. |
+   | `wasm32-wasip3` | 0.3 | You want native async (`async func` in WIT, streams and futures) and your runtime supports WASI 0.3, for example Wasmtime 46 or later. Stable since Rust 1.100. |
 
    ```sh
-   rustup target add wasm32-wasip2
+   rustup target add wasm32-wasip2   # or wasm32-wasip3
    ```
+
+   All of your tools must agree on the WASI version: the target, the WIT
+   packages you fetch (`wasi:cli@0.2.x` vs `wasi:cli@0.3.0`), and the runtime.
 
 2. **Build with plain `cargo`.** Replace `cargo component build` with:
 
    ```sh
-   cargo build --target wasm32-wasip2 --release
+   cargo build --target wasm32-wasip2 --release   # or wasm32-wasip3
    ```
 
    The output is already a component, at
-   `target/wasm32-wasip2/release/<name>.wasm`. No WASI adapter is needed, so
+   `target/<target>/release/<name>.wasm`. No WASI adapter is needed, so
    remove any `adapter = ...` setting.
 
    Library (reactor) components still need a `cdylib` crate type in
@@ -95,9 +105,14 @@ version is:
    If you would rather keep a checked-in bindings file, generate it with the
    `wit-bindgen` CLI instead (`wit-bindgen rust wit/ --out-dir src/`).
 
+   For WASI 0.3, `async func` exports become `async fn` in the generated
+   traits. This needs `wit-bindgen`'s `async` feature, which recent releases
+   enable by default (`cargo add wit-bindgen --features async` on older ones).
+
    If your component only uses WASI interfaces and exports nothing custom,
-   you may not need `wit-bindgen` at all: use the [`wasi`](https://docs.rs/wasi)
-   crate.
+   you may not need `wit-bindgen` at all: use the
+   [`wasip2`](https://docs.rs/wasip2) (or [`wasi`](https://docs.rs/wasi)) crate
+   for WASI 0.2, or the [`wasip3`](https://docs.rs/wasip3) crate for WASI 0.3.
 
 4. **Fetch WIT dependencies with `wkg`.** Replace the
    `[package.metadata.component]` dependency tables and `cargo component add`
@@ -134,7 +149,7 @@ version is:
    cargo uninstall cargo-component
    ```
 
-For targets other than `wasm32-wasip2` (for example a core module built for
+For targets other than `wasm32-wasip2` and `wasm32-wasip3` (for example a core module built for
 `wasm32-unknown-unknown` or `wasm32-wasip1`), use
 [`wasm-tools component new`](https://github.com/bytecodealliance/wasm-tools)
 to turn the core module into a component, passing `--adapt` with a WASI
@@ -312,10 +327,12 @@ components directly; use it instead of `cargo component`.
 
 [upstream Rust wasm32-wasip2 target]: https://blog.rust-lang.org/2024/11/26/wasip2-tier-2.html
 
-## Relationship with wasm32-wasip2
+## Relationship with wasm32-wasip2 and wasm32-wasip3
 
 As of Rust 1.82, there is an [upstream Rust wasm32-wasip2 target], which
-produces components using plain `cargo` without `cargo-component`. Together
+produces WASI 0.2 components using plain `cargo` without `cargo-component`.
+As of Rust 1.100, the [`wasm32-wasip3` target] does the same for WASI 0.3,
+with native async support. Together
 with [`wit-bindgen`](https://github.com/bytecodealliance/wit-bindgen) for
 custom WIT interfaces, [the `wasi` crate] for WASI interfaces, and
 [`wkg`](https://github.com/bytecodealliance/wasm-pkg-tools) for WIT
@@ -323,6 +340,7 @@ dependencies, it replaces `cargo component` for both WASI-only and custom WIT
 interfaces. See [Migrating away from `cargo component`](#migrating-away-from-cargo-component).
 
 [the `wasi` crate]: https://docs.rs/wasi
+[`wasm32-wasip3` target]: https://doc.rust-lang.org/rustc/platform-support/wasm32-wasip3.html
 
 ## Getting Started
 
@@ -441,7 +459,7 @@ in Rust belong in the projects that replace it:
 * [`wasm-pkg-tools`](https://github.com/bytecodealliance/wasm-pkg-tools) (`wkg`) for WIT package fetching and publishing
 * [`wac`](https://github.com/bytecodealliance/wac) for component composition
 * [`component-docs`](https://github.com/bytecodealliance/component-docs) for the Component Model book
-* [`rust-lang/rust`](https://github.com/rust-lang/rust) for the `wasm32-wasip2` target
+* [`rust-lang/rust`](https://github.com/rust-lang/rust) for the `wasm32-wasip2` and `wasm32-wasip3` targets
 
 You are welcome to fork this repository under the terms of its
 [license](LICENSE). Forks are not affiliated with the Bytecode Alliance, so
