@@ -1,6 +1,6 @@
 [package]
 name = "cargo-component-core"
-description = "Unmaintained: the core library for cargo-component, which is no longer maintained."
+description = "The core library for cargo-component."
 version = { workspace = true }
 edition = { workspace = true }
 authors = { workspace = true }

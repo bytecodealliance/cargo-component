@@ -468,10 +468,3 @@ please publish them under a different crate name.
 `cargo component` was a [Bytecode Alliance](https://bytecodealliance.org/)
 project and followed the Bytecode Alliance's [Code of Conduct](CODE_OF_CONDUCT.md)
 and [Organizational Code of Conduct](ORG_CODE_OF_CONDUCT.md).
-
-### Publishing
-
-Publication is automated via CI: pushing a tag publishes the crates and
-binaries to crates.io. To publish a release, open a PR that bumps the version
-numbers (see the `ci/publish.rs` script), merge it, then tag the merge commit
-and push the tag.
